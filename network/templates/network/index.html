@@ -1,0 +1,159 @@
+{% extends "network/layout.html" %}
+
+{% block body %}
+
+<h2>{{ title }}</h2>
+
+{% if user.is_authenticated and title == "All Posts" %}
+    <div class="new-post-box">
+        <h4>New Post</h4>
+
+        <form action="{% url 'new_post' %}" method="post">
+            {% csrf_token %}
+            <textarea name="content" class="form-control" rows="3" placeholder="What's happening?"></textarea>
+            <br>
+            <button class="btn btn-primary" type="submit">Post</button>
+        </form>
+    </div>
+{% endif %}
+
+<hr>
+
+{% for post in page_obj %}
+    <div class="post-box" id="post-{{ post.id }}">
+        <h5>
+            <a href="{% url 'profile' post.user.username %}">
+                {{ post.user.username }}
+            </a>
+        </h5>
+
+        <div id="content-{{ post.id }}" class="post-content">
+            {{ post.content }}
+        </div>
+
+        <small class="text-muted">{{ post.timestamp }}</small>
+
+        <div class="mt-2">
+            ❤️ <span id="likes-count-{{ post.id }}">{{ post.likes.count }}</span>
+        </div>
+
+        {% if user.is_authenticated %}
+            <button class="btn btn-sm btn-outline-danger like-btn" data-id="{{ post.id }}">
+                {% if user in post.likes.all %}
+                    Unlike
+                {% else %}
+                    Like
+                {% endif %}
+            </button>
+        {% endif %}
+
+        {% if user == post.user %}
+            <button class="btn btn-sm btn-outline-secondary edit-btn" data-id="{{ post.id }}">
+                Edit
+            </button>
+        {% endif %}
+    </div>
+{% empty %}
+    <p>No posts yet.</p>
+{% endfor %}
+
+<nav>
+    <ul class="pagination">
+        {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a>
+            </li>
+        {% endif %}
+
+        <li class="page-item disabled">
+            <span class="page-link">
+                Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+            </span>
+        </li>
+
+        {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a>
+            </li>
+        {% endif %}
+    </ul>
+</nav>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    
+    // === KHỐI 1: XỬ LÝ NHẤT QUÁN CHỨC NĂNG LIKE ===
+    document.querySelectorAll('.like-btn').forEach(button => {
+        button.onclick = function() {
+            const postId = this.dataset.id; 
+            console.log("ID bài viết vừa bấm Like là:", postId);
+
+            fetch(`/like_toggle/${postId}/`, {
+                method: 'PUT'
+            })
+            .then(response => {
+                if (!response.ok) { throw new Error("Lỗi kết nối Server"); }
+                return response.json();
+            })
+            .then(data => {
+                const countElement = document.querySelector(`#likes-count-${postId}`);
+                if (countElement) {
+                    countElement.innerHTML = data.likes_count; 
+                }
+                this.innerHTML = data.liked ? "Unlike" : "Like";
+            })
+            .catch(error => console.error('Lỗi khi fetch Like:', error));
+        };
+    });
+
+    // === KHỐI 2: XỬ LÝ CHỨC NĂNG EDIT POST (ĐÃ ĐƯỢC ĐƯA VÀO TRONG) ===
+    document.querySelectorAll('.edit-btn').forEach(editButton => {
+        editButton.onclick = function() {
+            const postId = this.dataset.id; 
+            const contentDiv = document.querySelector(`#content-${postId}`);
+            const originalContent = contentDiv.innerHTML.trim();
+
+            // 1. Thay thế phần text nội dung bằng ô Textarea và nút Save
+            contentDiv.innerHTML = `
+                <textarea id="textarea-${postId}" class="form-control" rows="3">${originalContent}</textarea>
+                <button id="save-${postId}" class="btn btn-sm btn-success mt-2">Save</button>
+            `;
+
+            // Ẩn tạm thời nút Edit vừa bấm bằng cách dùng trực tiếp từ khóa 'this'
+            this.style.display = 'none';
+
+            // 2. Lắng nghe sự kiện click vào nút Save vừa tạo
+            document.querySelector(`#save-${postId}`).onclick = () => {
+                const newContent = document.querySelector(`#textarea-${postId}`).value;
+
+                fetch(`/edit/${postId}/`, {
+                    method: 'PUT',
+                    body: JSON.stringify({
+                        content: newContent
+                    }),
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error("Lỗi hệ thống hoặc bạn không có quyền sửa!");
+                    }
+                    // 3. Hiển thị chữ mới, xóa ô Textarea không cần F5 trang
+                    contentDiv.innerHTML = newContent;
+                    
+                    // Hiện lại nút Edit ban đầu bằng biến bọc ngoài rõ ràng
+                    editButton.style.display = 'inline-block';
+                })
+                .catch(error => {
+                    alert(error);
+                    contentDiv.innerHTML = originalContent;
+                    editButton.style.display = 'inline-block';
+                });
+            };
+        };
+    });
+
+}); // Dấu đóng chuẩn của DOMContentLoaded bao bọc tất cả sự kiện
+</script>
+{% endblock %}

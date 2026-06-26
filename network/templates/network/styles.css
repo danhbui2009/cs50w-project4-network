@@ -1,0 +1,30 @@
+.body {
+    padding: 20px;
+}
+
+.new-post-box {
+    border: 1px solid #ddd;
+    padding: 15px;
+    margin-bottom: 20px;
+    border-radius: 6px;
+}
+
+.post-box {
+    border: 1px solid #ddd;
+    padding: 15px;
+    margin-bottom: 12px;
+    border-radius: 6px;
+    background-color: #fff;
+}
+
+.post-content {
+    margin: 10px 0;
+    white-space: pre-wrap;
+}
+
+.profile-box {
+    border: 1px solid #ddd;
+    padding: 15px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+}
