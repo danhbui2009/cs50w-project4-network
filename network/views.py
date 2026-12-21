@@ -7,7 +7,7 @@ from django.db import IntegrityError
 from django.http import JsonResponse, HttpResponseRedirect
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
-from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 from .models import User, Post
 
@@ -70,6 +70,8 @@ def profile(request, username):
 
 @login_required
 def follow_toggle(request, username):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required."}, status=405)
     target_user = get_object_or_404(User, username=username)
     
     if request.user != target_user:
@@ -85,7 +87,7 @@ def follow_toggle(request, username):
 @login_required(login_url="login") # Bắt buộc đăng nhập, nếu chưa sẽ đá về trang login
 def following(request):
     # 1. Lấy danh sách ID của những người mà request.user đang follow
-    followed_users = Follow.objects.filter(follower=request.user).values_list('following', flat=True)
+    followed_users = request.user.following.all()
     
     # 2. Lấy tất cả bài viết thuộc về danh sách ID trên, sắp xếp mới nhất lên đầu
     posts = Post.objects.filter(user__in=followed_users).order_by('-timestamp')
@@ -101,7 +103,6 @@ def following(request):
     })
 
 
-@csrf_exempt
 @login_required
 def edit_post(request, post_id):
     post = get_object_or_404(Post, id=post_id)
@@ -110,11 +111,13 @@ def edit_post(request, post_id):
         try:
             # Giải mã dữ liệu JSON từ JavaScript gửi lên
             data = json.loads(request.body)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             return JsonResponse({"error": "Dữ liệu JSON không hợp lệ."}, status=400)
 
         # Lấy nội dung mới dựa theo từ khóa 'content'
-        new_content = data.get("content", "").strip()
+        if not isinstance(data, dict) or not isinstance(data.get("content"), str):
+            return JsonResponse({"error": "Invalid content."}, status=400)
+        new_content = data["content"].strip()
 
         # Kiểm tra nếu người dùng xóa hết chữ, không cho phép lưu trống
         if not new_content:
@@ -131,7 +134,6 @@ def edit_post(request, post_id):
     return JsonResponse({"error": "PUT method required."}, status=400)
 
 
-@csrf_exempt
 @login_required
 def like_toggle(request, post_id):
     post = get_object_or_404(Post, id=post_id)
@@ -172,6 +174,7 @@ def login_view(request):
         return render(request, "network/login.html")
 
 
+@require_POST
 def logout_view(request):
     logout(request)
     return HttpResponseRedirect(reverse("index"))
