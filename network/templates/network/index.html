@@ -79,81 +79,50 @@
     </ul>
 </nav>
 
+{% if user.is_authenticated %}
+<div hidden id="csrf-token">{% csrf_token %}</div>
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    
-    // === KHỐI 1: XỬ LÝ NHẤT QUÁN CHỨC NĂNG LIKE ===
-    document.querySelectorAll('.like-btn').forEach(button => {
-        button.onclick = function() {
-            const postId = this.dataset.id; 
-            console.log("ID bài viết vừa bấm Like là:", postId);
-
-            fetch(`/like_toggle/${postId}/`, {
-                method: 'PUT'
-            })
-            .then(response => {
-                if (!response.ok) { throw new Error("Lỗi kết nối Server"); }
-                return response.json();
-            })
-            .then(data => {
-                const countElement = document.querySelector(`#likes-count-${postId}`);
-                if (countElement) {
-                    countElement.innerHTML = data.likes_count; 
-                }
-                this.innerHTML = data.liked ? "Unlike" : "Like";
-            })
-            .catch(error => console.error('Lỗi khi fetch Like:', error));
-        };
+document.addEventListener("DOMContentLoaded", () => {
+    const token = document.querySelector("#csrf-token input").value;
+    const headers = {"Content-Type": "application/json", "X-CSRFToken": token};
+    document.querySelectorAll(".like-btn").forEach(button => {
+        button.addEventListener("click", async () => {
+            const id = button.dataset.id;
+            try {
+                const response = await fetch(`/like_toggle/${id}/`, {method: "PUT", headers});
+                if (!response.ok) throw new Error("Unable to update like.");
+                const data = await response.json();
+                document.querySelector(`#likes-count-${id}`).textContent = data.likes_count;
+                button.textContent = data.liked ? "Unlike" : "Like";
+            } catch (error) { alert(error.message); }
+        });
     });
-
-    // === KHỐI 2: XỬ LÝ CHỨC NĂNG EDIT POST (ĐÃ ĐƯỢC ĐƯA VÀO TRONG) ===
-    document.querySelectorAll('.edit-btn').forEach(editButton => {
-        editButton.onclick = function() {
-            const postId = this.dataset.id; 
-            const contentDiv = document.querySelector(`#content-${postId}`);
-            const originalContent = contentDiv.innerHTML.trim();
-
-            // 1. Thay thế phần text nội dung bằng ô Textarea và nút Save
-            contentDiv.innerHTML = `
-                <textarea id="textarea-${postId}" class="form-control" rows="3">${originalContent}</textarea>
-                <button id="save-${postId}" class="btn btn-sm btn-success mt-2">Save</button>
-            `;
-
-            // Ẩn tạm thời nút Edit vừa bấm bằng cách dùng trực tiếp từ khóa 'this'
-            this.style.display = 'none';
-
-            // 2. Lắng nghe sự kiện click vào nút Save vừa tạo
-            document.querySelector(`#save-${postId}`).onclick = () => {
-                const newContent = document.querySelector(`#textarea-${postId}`).value;
-
-                fetch(`/edit/${postId}/`, {
-                    method: 'PUT',
-                    body: JSON.stringify({
-                        content: newContent
-                    }),
-                    headers: {
-                        'Content-Type': 'application/json'
-                    }
-                })
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error("Lỗi hệ thống hoặc bạn không có quyền sửa!");
-                    }
-                    // 3. Hiển thị chữ mới, xóa ô Textarea không cần F5 trang
-                    contentDiv.innerHTML = newContent;
-                    
-                    // Hiện lại nút Edit ban đầu bằng biến bọc ngoài rõ ràng
-                    editButton.style.display = 'inline-block';
-                })
-                .catch(error => {
-                    alert(error);
-                    contentDiv.innerHTML = originalContent;
-                    editButton.style.display = 'inline-block';
-                });
-            };
-        };
+    document.querySelectorAll(".edit-btn").forEach(button => {
+        button.addEventListener("click", () => {
+            const id = button.dataset.id;
+            const content = document.querySelector(`#content-${id}`);
+            const original = content.textContent.trim();
+            const input = document.createElement("textarea");
+            input.className = "form-control";
+            input.value = original;
+            const save = document.createElement("button");
+            save.className = "btn btn-success mt-2";
+            save.textContent = "Save";
+            content.replaceChildren(input, save);
+            button.hidden = true;
+            save.addEventListener("click", async () => {
+                try {
+                    const response = await fetch(`/edit/${id}/`, {
+                        method: "PUT", headers, body: JSON.stringify({content: input.value})
+                    });
+                    if (!response.ok) throw new Error("Unable to save post.");
+                    content.textContent = input.value.trim();
+                    button.hidden = false;
+                } catch (error) { alert(error.message); }
+            });
+        });
     });
-
-}); // Dấu đóng chuẩn của DOMContentLoaded bao bọc tất cả sự kiện
+});
 </script>
+{% endif %}
 {% endblock %}
